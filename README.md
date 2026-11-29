@@ -171,3 +171,85 @@ from genrec.data import load_processed_data
 train, val, test = load_processed_data()
 ```
 
+## 特征工程
+
+本项目基于历史用户行为与 MovieLens 用户、电影维度信息，构建可复用的推荐系统特征层，为传统推荐、序列推荐及生成式推荐提供统一输入。
+
+### 用户特征
+
+- 历史交互次数
+- 平均评分及评分标准差
+- 最高评分与最低评分
+- 正反馈次数及正反馈比例
+- 首次及最近一次交互时间
+- 用户年龄区间、性别及职业
+- 冷启动用户标记
+
+### 电影特征
+
+- 电影名称与上映年份
+- 电影类型及类型数量
+- 电影文本描述
+- 历史交互次数与独立用户数量
+- 平均评分及评分标准差
+- 正反馈次数及正反馈比例
+- 冷启动电影标记
+
+### 用户兴趣画像
+
+基于用户评分大于等于 4 分的正反馈行为，统计用户对不同电影类型的偏好程度。
+
+同时构建按时间排序的全部反馈序列和正反馈序列，默认保留每个用户最近 50 条符合条件的历史行为。
+
+将用户历史行为、类型偏好及最近喜欢的电影转换为自然语言描述，为后续 Qwen 生成式召回提供输入。
+
+### 特征快照与数据泄漏控制
+
+分别构建两套特征快照：
+
+| 评估阶段 | 历史数据来源 |
+|---|---|
+| 验证阶段 | Train |
+| 测试阶段 | Train + Val |
+
+所有动态特征仅使用对应时间截点之前的交互数据，并在特征构建入口进行时间边界检查。
+
+MovieLens 不具备完整的历史维度快照及物品上架记录，静态元数据的历史可用性存在一定局限。
+
+### 运行特征工程
+
+```bash
+python -m scripts.build_features
+```
+
+生成的特征文件保存在：
+
+```text
+data/processed/features/
+├── val/
+└── test/
+```
+
+每个目录包含：
+
+- user_features.csv：用户特征
+- movie_features.csv：电影特征
+- genre_preferences.csv：用户类型偏好
+- all_sequences.json：全部反馈序列
+- positive_sequences.json：正反馈序列
+- text_profiles.json：文本化用户画像
+- metadata.json：特征快照配置
+
+### 加载特征快照
+
+```python
+from genrec.data import load_feature_snapshot
+
+features = load_feature_snapshot(stage="val")
+
+user_features = features["user_features"]
+movie_features = features["movie_features"]
+profiles = features["text_profiles"]
+```
+
+
