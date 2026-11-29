@@ -76,3 +76,37 @@ def load_movielens(
     users = load_users(data_dir)
 
     return ratings, movies, users
+
+
+PROCESSED_DATA_DIR = PROJECT_ROOT / "data" / "processed"
+
+
+def load_processed_data(
+    data_dir: Path = PROCESSED_DATA_DIR,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """加载处理后的训练集、验证集和测试集。"""
+
+    dtypes = {
+        "user_id": "int64",
+        "movie_id": "int64",
+        "rating": "int8",
+        "timestamp": "int64",
+        "is_positive": "int8",
+    }
+
+    train = pd.read_csv(
+        Path(data_dir) / "train.csv",
+        dtype=dtypes,
+    )
+
+    val = pd.read_csv(
+        Path(data_dir) / "val.csv",
+        dtype=dtypes,
+    )
+
+    test = pd.read_csv(
+        Path(data_dir) / "test.csv",
+        dtype=dtypes,
+    )
+
+    return train, val, test
