@@ -110,3 +110,57 @@ def load_processed_data(
     )
 
     return train, val, test
+
+
+import json
+
+
+FEATURE_DATA_DIR = PROCESSED_DATA_DIR / "features"
+
+
+def load_feature_snapshot(
+    stage: str = "val",
+    data_dir: Path = FEATURE_DATA_DIR,
+) -> dict:
+    """加载指定评估阶段的特征快照。"""
+
+    if stage not in {"val", "test"}:
+        raise ValueError("stage must be val or test")
+
+    directory = Path(data_dir) / stage
+
+    snapshot = {}
+
+    # 1. 加载结构化特征
+    for name in [
+        "user_features",
+        "movie_features",
+        "genre_preferences",
+    ]:
+        snapshot[name] = pd.read_csv(
+            directory / f"{name}.csv"
+        )
+
+    snapshot["movie_features"]["release_year"] = (
+        snapshot["movie_features"]["release_year"]
+        .astype("Int64")
+    )
+
+    # 2. 加载序列和文本画像
+    for name in [
+        "all_sequences",
+        "positive_sequences",
+        "text_profiles",
+    ]:
+        with open(
+            directory / f"{name}.json",
+            encoding="utf-8",
+        ) as f:
+            data = json.load(f)
+
+        snapshot[name] = {
+            int(user_id): value
+            for user_id, value in data.items()
+        }
+
+    return snapshot
