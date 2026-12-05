@@ -310,4 +310,202 @@ python -m scripts.evaluate \
 
 
 
+## 热门召回（Hot Recall）
+
+本项目实现基于历史交互行为的热门召回模型，作为传统推荐算法、大语言模型增强推荐算法及生成式推荐算法的基础对照模型（Popularity Baseline）。
+
+### 1. 热度计算策略
+
+| 策略 | 说明 |
+|---|---|
+| Interaction Count | 根据电影历史交互次数进行排序 |
+| Positive Count | 根据电影历史正反馈次数进行排序 |
+| Bayesian Average | 基于全局平均评分和样本数量进行贝叶斯平滑 |
+| Time Decay | 对历史正反馈施加指数时间衰减权重 |
+
+### 2. 模型功能
+
+- 支持四种热门召回策略。
+- 支持贝叶斯平滑参数及时间衰减半衰期配置。
+- 基于历史交互数据预计算全局热度排行榜。
+- 过滤用户全部历史已评分电影。
+- 支持冷启动用户热门推荐。
+- 支持单用户推荐与批量用户推荐。
+- 支持不同 Top-K 截断位置的离线评估。
+- 接入统一推荐系统评估框架。
+
+### 3. 模型使用
+
+```python
+from genrec.data import load_processed_data
+from genrec.recall.hot import HotRecall
+
+train, val, test = load_processed_data()
+
+model = HotRecall(
+    strategy="time_decay",
+    half_life_days=30,
+).fit(train)
+
+recommendations = model.recommend(
+    user_id=1,
+    k=100,
+)
+```
+
+### 4. 运行实验
+
+运行四种热门召回策略的对比实验：
+
+```bash
+python -m scripts.run_hot \
+    --strategy all \
+    --ks 10 50 100 200
+```
+
+单独运行时间衰减热门召回：
+
+```bash
+python -m scripts.run_hot \
+    --strategy time_decay \
+    --half-life-days 30 \
+    --ks 10 50 100 200
+```
+
+### 5. 实验设置
+
+- 数据集：MovieLens 1M
+- 数据划分：全局时间切分（80% / 10% / 10%）
+- 正反馈定义：评分大于等于 4 分
+- 训练数据：Train
+- 评估数据：Validation
+- 候选物品库：历史时间窗口内出现过交互的电影
+- 指标聚合方式：用户级宏平均，Coverage 除外
+- 贝叶斯平滑参数：20（默认）
+- 时间衰减半衰期：30 天（默认）
+- 已看过滤：过滤用户全部历史评分电影
+
+### 6. 实验结果
+
+#### Top-10
+
+| 模型 | Recall@10 | NDCG@10 | MRR@10 | Coverage@10 |
+|---|---:|---:|---:|---:|
+| Interaction Count | 0.0581 | 0.2538 | 0.4340 | **0.0355** |
+| Positive Count | 0.0607 | **0.2604** | **0.4375** | 0.0330 |
+| Bayesian Average | 0.0284 | 0.1349 | 0.2763 | 0.0172 |
+| Time Decay | **0.0633** | 0.2598 | 0.4348 | 0.0319 |
+
+#### Top-50
+
+| 模型 | Recall@50 | NDCG@50 | MRR@50 | Coverage@50 |
+|---|---:|---:|---:|---:|
+| Interaction Count | 0.2015 | 0.2372 | 0.4429 | **0.0978** |
+| Positive Count | 0.2082 | 0.2426 | **0.4463** | 0.0964 |
+| Bayesian Average | 0.1136 | 0.1330 | 0.2880 | 0.0576 |
+| Time Decay | **0.2271** | **0.2473** | 0.4451 | 0.0931 |
+
+#### Top-100
+
+| 模型 | Recall@100 | NDCG@100 | MRR@100 | Coverage@100 |
+|---|---:|---:|---:|---:|
+| Interaction Count | 0.3042 | 0.2556 | 0.4435 | **0.1518** |
+| Positive Count | 0.3118 | 0.2609 | **0.4468** | 0.1488 |
+| Bayesian Average | 0.1852 | 0.1496 | 0.2888 | 0.1070 |
+| Time Decay | **0.3330** | **0.2665** | 0.4456 | 0.1420 |
+
+#### Top-200
+
+| 模型 | Recall@200 | NDCG@200 | MRR@200 | Coverage@200 |
+|---|---:|---:|---:|---:|
+| Interaction Count | 0.4334 | 0.2986 | 0.4438 | **0.2250** |
+| Positive Count | 0.4493 | 0.3069 | **0.4471** | 0.2220 |
+| Bayesian Average | 0.2961 | 0.1865 | 0.2893 | 0.1827 |
+| Time Decay | **0.4693** | **0.3121** | 0.4458 | 0.2152 |
+
+### 7. 实验分析
+
+#### 正反馈次数与交互次数
+
+Positive Count 在所有 K 值下的 Recall 和 NDCG
+均优于 Interaction Count。
+
+这表明，相比单纯统计历史交互次数，利用正反馈行为
+计算电影热度更加符合本项目的推荐目标。
+
+#### 时间衰减策略
+
+Time Decay 在所有 K 值下均取得最高的 Recall，
+并在 Top-50、Top-100 和 Top-200 下取得最高的 NDCG。
+
+相比 Positive Count：
+
+- Recall@50 从 0.2082 提升至 0.2271，相对提升 9.08%。
+- Recall@100 从 0.3118 提升至 0.3330，相对提升 6.80%。
+- Recall@200 从 0.4493 提升至 0.4693，相对提升 4.45%。
+
+实验结果表明，在当前数据划分和参数设置下，
+近期正反馈行为具有更强的召回预测价值。
+
+#### 贝叶斯平滑策略
+
+Bayesian Average 的 Recall、NDCG 和 MRR
+均低于其他三种策略。
+
+贝叶斯平滑主要估计电影的评分质量，而非电影的受欢迎
+程度。高评分电影不一定能够覆盖更多用户的未来兴趣，
+因此在当前 Top-K 召回任务中表现相对较弱。
+
+#### 推荐覆盖率与热门偏差
+
+Interaction Count 在所有 K 值下均取得最高的 Coverage。
+
+Time Decay 虽然提升了召回准确性，但推荐覆盖率略低，
+说明在提高近期热门电影召回能力的同时，推荐结果可能
+进一步集中于部分热门物品。
+
+后续将引入 TF-IDF、ItemCF 和 Qwen 生成式召回，
+探索个性化推荐及长尾物品召回能力。
+
+### 8. Baseline 选择
+
+保留 Positive Count 作为基础热门召回基线，并将
+Time Decay 作为优化后的热门召回基线。
+
+在后续多路召回实验中，优先使用 Time Decay 作为
+热门召回通道及冷启动兜底策略。
+
+最终模型效果将在参数确定后通过独立测试集进行评估。
+
+### 9. 实验产物
+
+实验输出保存在 `outputs/hot/` 目录：
+
+- `item_scores.json`：电影热度排行榜。
+- `val_predictions.json`：验证集推荐结果。
+- `val_metrics.json`：单个策略评估报告。
+- `val_all_metrics.json`：多策略实验汇总报告。
+
+原始数据、处理后数据及本地实验产物不直接提交至 GitHub。
+
+### 10. 单元测试
+
+```bash
+python -m pytest tests/test_hot.py -v
+```
+
+测试覆盖：
+
+- 四种热度计算策略
+- 贝叶斯平滑及时间衰减计算
+- 已看电影过滤
+- 冷启动用户推荐
+- 批量推荐接口
+- 异常参数处理
+- 与统一离线评估框架的集成
+```
+
+
+
+
 
